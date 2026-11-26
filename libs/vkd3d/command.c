@@ -5020,6 +5020,8 @@ static void d3d12_command_list_begin_active_query(struct d3d12_command_list *lis
 
     assert(query->state == VKD3D_ACTIVE_QUERY_RESET);
 
+    d3d12_command_list_check_render_pass_validation(list, NULL, true);
+
     if (d3d12_query_type_is_indexed(query->type))
     {
         unsigned int stream = query->type - D3D12_QUERY_TYPE_SO_STATISTICS_STREAM0;
@@ -17726,6 +17728,7 @@ static void STDMETHODCALLTYPE d3d12_command_list_BeginQuery(d3d12_command_list_i
     else
     {
         d3d12_command_list_end_current_render_pass(list, true);
+        d3d12_command_list_check_render_pass_validation(list, NULL, true);
 
         /* We're using the query heap directly, so we must reset it on the GPU.
          * At most we can hoist the query reset to init_command_buffer. */
@@ -17765,6 +17768,7 @@ static void STDMETHODCALLTYPE d3d12_command_list_EndQuery(d3d12_command_list_ifa
     else if (d3d12_query_type_is_scoped(type))
     {
         d3d12_command_list_end_current_render_pass(list, true);
+        d3d12_command_list_check_render_pass_validation(list, NULL, true);
 
         if (d3d12_query_type_is_indexed(type))
         {
@@ -17779,6 +17783,8 @@ static void STDMETHODCALLTYPE d3d12_command_list_EndQuery(d3d12_command_list_ifa
     }
     else if (type == D3D12_QUERY_TYPE_TIMESTAMP)
     {
+        d3d12_command_list_check_render_pass_validation(list, NULL, true);
+
         /* We're using the query heap directly, so we must reset it on the GPU.
          * At most we can hoist the query reset to init_command_buffer. */
         if (!d3d12_command_list_reset_query(list, query_heap->vk_query_pool, index))
