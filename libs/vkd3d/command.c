@@ -14018,14 +14018,16 @@ static bool d3d12_command_list_check_resource_barrier_trivial_copy_resource(
             return false;
 
         if (barrier->Transition.StateBefore == D3D12_RESOURCE_STATE_COPY_DEST &&
-            (barrier->Transition.StateAfter & states) == barrier->Transition.StateAfter)
+                barrier->Transition.StateAfter != D3D12_RESOURCE_STATE_COMMON &&
+                (barrier->Transition.StateAfter & states) == barrier->Transition.StateAfter)
         {
             vk_access_and_stage_flags_from_d3d12_resource_state(
                     list, preserve_resource, barrier->Transition.StateAfter,
                     list->vk_queue_flags, &read_after_write_stages, &dummy);
         }
         else if (barrier->Transition.StateAfter == D3D12_RESOURCE_STATE_COPY_DEST &&
-            (barrier->Transition.StateBefore & states) == barrier->Transition.StateBefore)
+                barrier->Transition.StateBefore != D3D12_RESOURCE_STATE_COMMON &&
+                (barrier->Transition.StateBefore & states) == barrier->Transition.StateBefore)
         {
             vk_access_and_stage_flags_from_d3d12_resource_state(
                     list, preserve_resource, barrier->Transition.StateBefore,
