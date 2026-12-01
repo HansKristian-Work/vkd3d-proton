@@ -11111,6 +11111,20 @@ static uint32_t vkd3d_memory_info_filter_sysmem_memory_types(struct d3d12_device
     return result_mask;
 }
 
+static bool d3d12_device_supports_cached_coherent_buffer(struct d3d12_device *device, uint32_t buffer_type_mask)
+{
+    while (buffer_type_mask)
+    {
+        const VkMemoryPropertyFlags cached_coherent =
+                VK_MEMORY_PROPERTY_HOST_CACHED_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+        unsigned int type_index = vkd3d_bitmask_iter32(&buffer_type_mask);
+        if ((device->memory_properties.memoryTypes[type_index].propertyFlags & cached_coherent) == cached_coherent)
+            return true;
+    }
+
+    return false;
+}
+
 HRESULT vkd3d_memory_info_init(struct vkd3d_memory_info *info,
         struct d3d12_device *device)
 {
@@ -11165,6 +11179,13 @@ HRESULT vkd3d_memory_info_init(struct vkd3d_memory_info *info,
 
     VK_CALL(vkGetDeviceBufferMemoryRequirements(device->vk_device, &buffer_requirement_info, &memory_requirements));
     buffer_type_mask = memory_requirements.memoryRequirements.memoryTypeBits;
+
+    if (!d3d12_device_supports_cached_coherent_buffer(device, buffer_type_mask))
+    {
+        /* We should probably fail this device creation, but let things limp along for now. */
+        ERR("Device does not support cached coherent memory types. This will likely lead to extremely bad performance for readbacks.\n"
+            "D3D12 requires coherent memory for all mapped memory.\n");
+    }
 
     memset(&image_info, 0, sizeof(image_info));
     image_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
