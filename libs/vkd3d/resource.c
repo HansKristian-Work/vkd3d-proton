@@ -2515,67 +2515,6 @@ static HRESULT STDMETHODCALLTYPE d3d12_resource_GetDevice(d3d12_resource_iface *
     return d3d12_device_query_interface(resource->device, iid, device);
 }
 
-static bool d3d12_resource_get_mapped_memory_range(struct d3d12_resource *resource,
-        UINT subresource, const D3D12_RANGE *range, VkMappedMemoryRange *vk_mapped_range)
-{
-    const struct d3d12_device *device = resource->device;
-
-    if (range && range->End <= range->Begin)
-        return false;
-
-    if (device->memory_properties.memoryTypes[resource->mem.device_allocation.vk_memory_type].propertyFlags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)
-        return false;
-
-    vk_mapped_range->sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
-    vk_mapped_range->pNext = NULL;
-    vk_mapped_range->memory = resource->mem.device_allocation.vk_memory;
-
-    if (resource->desc.Dimension == D3D12_RESOURCE_DIMENSION_BUFFER)
-    {
-        vk_mapped_range->offset = resource->mem.offset;
-        vk_mapped_range->size = resource->desc.Width;
-    }
-    else
-    {
-        FIXME("Not implemented for textures.\n");
-        return false;
-    }
-
-    if (range)
-    {
-        vk_mapped_range->offset += range->Begin;
-        vk_mapped_range->size = range->End - range->Begin;
-    }
-
-    vkd3d_mapped_memory_range_align(device, vk_mapped_range, resource->mem.device_allocation.size);
-
-    return true;
-}
-
-static void d3d12_resource_invalidate_range(struct d3d12_resource *resource,
-        UINT subresource, const D3D12_RANGE *read_range)
-{
-    const struct vkd3d_vk_device_procs *vk_procs = &resource->device->vk_procs;
-    VkMappedMemoryRange mapped_range;
-
-    if (!d3d12_resource_get_mapped_memory_range(resource, subresource, read_range, &mapped_range))
-        return;
-
-    VK_CALL(vkInvalidateMappedMemoryRanges(resource->device->vk_device, 1, &mapped_range));
-}
-
-static void d3d12_resource_flush_range(struct d3d12_resource *resource,
-        UINT subresource, const D3D12_RANGE *written_range)
-{
-    const struct vkd3d_vk_device_procs *vk_procs = &resource->device->vk_procs;
-    VkMappedMemoryRange mapped_range;
-
-    if (!d3d12_resource_get_mapped_memory_range(resource, subresource, written_range, &mapped_range))
-        return;
-
-    VK_CALL(vkFlushMappedMemoryRanges(resource->device->vk_device, 1, &mapped_range));
-}
-
 static void d3d12_resource_get_map_ptr(struct d3d12_resource *resource, void **data)
 {
     assert(resource->mem.cpu_address);
@@ -2633,7 +2572,6 @@ static HRESULT STDMETHODCALLTYPE d3d12_resource_Map(d3d12_resource_iface *iface,
         TRACE("Returning pointer %p.\n", *data);
     }
 
-    d3d12_resource_invalidate_range(resource, sub_resource, read_range);
     return S_OK;
 }
 
@@ -2652,8 +2590,6 @@ static void STDMETHODCALLTYPE d3d12_resource_Unmap(d3d12_resource_iface *iface, 
         WARN("Sub-resource index %u is out of range (%u sub-resources).\n", sub_resource, sub_resource_count);
         return;
     }
-
-    d3d12_resource_flush_range(resource, sub_resource, written_range);
 }
 
 static D3D12_RESOURCE_DESC * STDMETHODCALLTYPE d3d12_resource_GetDesc(d3d12_resource_iface *iface,
@@ -2692,8 +2628,6 @@ static HRESULT STDMETHODCALLTYPE d3d12_resource_WriteToSubresource(d3d12_resourc
     struct d3d12_resource *resource = impl_from_ID3D12Resource2(iface);
     struct vkd3d_subresource_layout *subresource_layout;
     struct d3d12_device *device = resource->device;
-    const struct vkd3d_vk_device_procs *vk_procs;
-    VkMappedMemoryRange mapped_range = { 0 };
     struct vkd3d_format_footprint footprint;
     const struct vkd3d_format *format;
     uint32_t plane_idx;
@@ -2701,8 +2635,6 @@ static HRESULT STDMETHODCALLTYPE d3d12_resource_WriteToSubresource(d3d12_resourc
     VkOffset3D offset;
     uint8_t *dst_data;
     D3D12_BOX box;
-
-    vk_procs = &device->vk_procs;
 
     TRACE("iface %p, src_data %p, src_row_pitch %u, src_slice_pitch %u, "
             "dst_sub_resource %u, dst_box %s.\n",
@@ -2767,14 +2699,6 @@ static HRESULT STDMETHODCALLTYPE d3d12_resource_WriteToSubresource(d3d12_resourc
     vkd3d_format_copy_data(format, src_data, src_row_pitch, src_slice_pitch, dst_data,
             subresource_layout->row_pitch, subresource_layout->depth_pitch, extent.width, extent.height, extent.depth);
 
-    mapped_range.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
-    mapped_range.memory = resource->mem.device_allocation.vk_memory;
-    mapped_range.offset = resource->mem.offset + subresource_layout->offset;
-    mapped_range.size = (extent.depth - 1) * subresource_layout->depth_pitch +
-      extent.height * subresource_layout->row_pitch;
-    vkd3d_mapped_memory_range_align(device, &mapped_range, resource->mem.device_allocation.size);
-    VK_CALL(vkFlushMappedMemoryRanges(device->vk_device, 1, &mapped_range));
-
     return vkd3d_memory_transfer_queue_write_subresource(&device->memory_transfers,
             resource, dst_sub_resource, offset, extent);
 }
@@ -2784,17 +2708,12 @@ static HRESULT STDMETHODCALLTYPE d3d12_resource_ReadFromSubresource(d3d12_resour
         UINT src_sub_resource, const D3D12_BOX *src_box)
 {
     struct d3d12_resource *resource = impl_from_ID3D12Resource2(iface);
-    struct d3d12_device *device = resource->device;
     struct vkd3d_subresource_layout *subresource_layout;
-    const struct vkd3d_vk_device_procs *vk_procs;
-    VkMappedMemoryRange mapped_range = { 0 };
     struct vkd3d_format_footprint footprint;
     const struct vkd3d_format *format;
     uint32_t plane_idx;
     uint8_t *src_data;
     D3D12_BOX box;
-
-    vk_procs = &device->vk_procs;
 
     TRACE("iface %p, dst_data %p, dst_row_pitch %u, dst_slice_pitch %u, "
             "src_sub_resource %u, src_box %s.\n",
@@ -2847,14 +2766,6 @@ static HRESULT STDMETHODCALLTYPE d3d12_resource_ReadFromSubresource(d3d12_resour
 
     src_data += subresource_layout->offset + vkd3d_format_get_data_offset(format,
             subresource_layout->row_pitch, subresource_layout->depth_pitch, src_box->left, src_box->top, src_box->front);
-
-    mapped_range.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
-    mapped_range.memory = resource->mem.device_allocation.vk_memory;
-    mapped_range.offset = resource->mem.offset + subresource_layout->offset;
-    mapped_range.size = (src_box->back - src_box->front - 1) * subresource_layout->depth_pitch +
-      (src_box->bottom - src_box->top) * subresource_layout->row_pitch;
-    vkd3d_mapped_memory_range_align(device, &mapped_range, resource->mem.device_allocation.size);
-    VK_CALL(vkInvalidateMappedMemoryRanges(device->vk_device, 1, &mapped_range));
 
     vkd3d_format_copy_data(format, src_data, subresource_layout->row_pitch,
             subresource_layout->depth_pitch, dst_data, dst_row_pitch, dst_slice_pitch,
