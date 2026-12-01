@@ -581,24 +581,9 @@ static void vkd3d_memory_transfer_queue_fill_allocation(struct vkd3d_memory_tran
 
     if (allocation->cpu_address)
     {
-        const struct d3d12_device *device = queue->device;
-        const struct vkd3d_vk_device_procs *vk_procs;
-        VkMappedMemoryRange mapped_range = { 0 };
-
-        vk_procs = &device->vk_procs;
-
-        mapped_range.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
-        mapped_range.memory = allocation->device_allocation.vk_memory;
-        mapped_range.offset = allocation->offset;
-        mapped_range.size = allocation->resource.size;
-        vkd3d_mapped_memory_range_align(device, &mapped_range, allocation->device_allocation.size);
-
         /* Probably faster than doing this on the GPU
          * and having to worry about synchronization */
         memset(allocation->cpu_address, value, allocation->resource.size);
-
-        if (!(device->memory_properties.memoryTypes[allocation->device_allocation.vk_memory_type].propertyFlags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT))
-            VK_CALL(vkFlushMappedMemoryRanges(device->vk_device, 1, &mapped_range));
     }
     else if (allocation->resource.vk_buffer)
     {
@@ -822,7 +807,8 @@ static HRESULT vkd3d_select_memory_flags(struct d3d12_device *device, const D3D1
             break;
 
         case D3D12_HEAP_TYPE_READBACK:
-            *type_flags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
+            /* Mapped memory is always coherent in D3D12. The ID3D12Resource::Map docs are lying. */
+            *type_flags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
             break;
 
         case D3D12_HEAP_TYPE_CUSTOM:
@@ -832,7 +818,8 @@ static HRESULT vkd3d_select_memory_flags(struct d3d12_device *device, const D3D1
             switch (heap_properties->CPUPageProperty)
             {
                 case D3D12_CPU_PAGE_PROPERTY_WRITE_BACK:
-                    *type_flags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
+                    /* Mapped memory is always coherent in D3D12. The ID3D12Resource::Map docs are lying. */
+                    *type_flags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
                     break;
                 case D3D12_CPU_PAGE_PROPERTY_WRITE_COMBINE:
                     *type_flags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
@@ -1405,7 +1392,6 @@ static HRESULT vkd3d_memory_allocation_init(struct vkd3d_memory_allocation *allo
     VkMemoryPropertyFlags type_flags;
     VkBindBufferMemoryInfo bind_info;
     void *host_ptr = info->host_ptr;
-    void *dummy_mapping;
     uint32_t type_mask;
     bool request_bda;
     bool padded_bda;
@@ -1623,18 +1609,9 @@ static HRESULT vkd3d_memory_allocation_init(struct vkd3d_memory_allocation *allo
      * since that may negatively impact performance. */
     if (host_ptr)
     {
-        /* D3D12 expects us to forward the host pointer as-is. Map the memory
-         * region anyway so that calling Flush/Invalidate becomes legal, but
-         * discard the mapped pointer. */
+        /* D3D12 expects us to forward the host pointer as-is. */
         allocation->flags |= VKD3D_ALLOCATION_FLAG_CPU_ACCESS;
         allocation->cpu_address = host_ptr;
-
-        if (!(device->memory_properties.memoryTypes[allocation->device_allocation.vk_memory_type].propertyFlags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT))
-        {
-            if ((vr = VK_CALL(vkMapMemory(device->vk_device, allocation->device_allocation.vk_memory,
-                    0, VK_WHOLE_SIZE, 0, &dummy_mapping))))
-                ERR("Failed to map memory, vr %d.\n", vr);
-        }
     }
     else if (type_flags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT)
     {
