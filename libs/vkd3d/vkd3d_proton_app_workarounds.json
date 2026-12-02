@@ -743,6 +743,12 @@
       },
       "comparator" : "ENDS_WITH",
       "name" : "-Shipping.exe"
+    },
+    {
+      "shaderQuirks" : {
+        "defaultQuirks" : [ "CLAMP_WAVE_SIZE_TO_THREAD_GROUP32" ]
+      },
+      "name" : "Townfall-Win64-Shipping.exe"
     }
   ]
 }
