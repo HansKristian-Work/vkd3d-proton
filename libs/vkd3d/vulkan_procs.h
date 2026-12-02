@@ -411,6 +411,9 @@ VK_DEVICE_EXT_PFN(vkQueueNotifyOutOfBandNV)
 /* VK_KHR_cooperative_matrix */
 VK_INSTANCE_EXT_PFN(vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR)
 
+/* VK_EXT_cooperative_matrix_maintenance1 */
+VK_INSTANCE_EXT_PFN(vkGetPhysicalDeviceCooperativeMatrixProperties2EXT)
+
 /* VK_AMD_anti_lag */
 VK_DEVICE_EXT_PFN(vkAntiLagUpdateAMD)
 

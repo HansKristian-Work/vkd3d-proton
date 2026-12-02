@@ -204,6 +204,7 @@ struct vkd3d_vulkan_info
     bool EXT_ray_tracing_invocation_reorder;
     bool EXT_shader_long_vector;
     bool EXT_shader_atomic_float;
+    bool EXT_cooperative_matrix_maintenance1;
     /* AMD device extensions */
     bool AMD_buffer_marker;
     bool AMD_device_coherent_memory;
@@ -5383,6 +5384,7 @@ struct vkd3d_physical_device_info
     VkPhysicalDeviceCooperativeMatrixPropertiesKHR cooperative_matrix_properties;
     VkPhysicalDeviceRayTracingInvocationReorderPropertiesEXT invocation_reorder_properties;
     VkPhysicalDeviceShaderLongVectorPropertiesEXT long_vector_properties;
+    VkPhysicalDeviceCooperativeMatrixMaintenance1FeaturesEXT cooperative_matrix_maintenance1_features;
 
     VkPhysicalDeviceProperties2KHR properties2;
 

@@ -1330,6 +1330,21 @@ static int vkd3d_dxil_converter_set_options(dxil_spv_converter converter,
                     return VKD3D_ERROR_NOT_IMPLEMENTED;
                 }
             }
+            else if (compiler_args->target_extensions[i] == VKD3D_SHADER_TARGET_EXTENSION_COOPMAT_MAINTENANCE_1_CONVERSIONS)
+            {
+                /* Only expose the conversions for now. We don't need the others at the moment,
+                 * but may become relevant in SM 6.10 linalg or something ... */
+                static const dxil_spv_option_cooperative_matrix_maintenance1_support coopmat = {
+                    { DXIL_SPV_OPTION_COOPERATIVE_MATRIX_MAINTENANCE_1_SUPPORT }, DXIL_SPV_FALSE, DXIL_SPV_TRUE,
+                    DXIL_SPV_FALSE, DXIL_SPV_FALSE,
+                };
+
+                if (dxil_spv_converter_add_option(converter, &coopmat.base) != DXIL_SPV_SUCCESS)
+                {
+                    ERR("dxil-spirv does not support COOPERATIVE_MATRIX_1_SUPPORT.\n");
+                    return VKD3D_ERROR_NOT_IMPLEMENTED;
+                }
+            }
         }
 
         if (compiler_args->driver_version)
