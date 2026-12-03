@@ -233,6 +233,13 @@ HRESULT vkd3d_create_buffer(struct d3d12_device *device,
         external_info.handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_HOST_ALLOCATION_BIT_EXT;
         vk_prepend_struct(&buffer_info, &external_info);
     }
+    else if (heap_flags & D3D12_HEAP_FLAG_SHARED)
+    {
+        external_info.sType = VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO;
+        external_info.pNext = NULL;
+        external_info.handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT;
+        vk_prepend_struct(&buffer_info, &external_info);
+    }
 
     if (sparse_resource)
     {
@@ -4480,12 +4487,30 @@ HRESULT d3d12_resource_create_committed(struct d3d12_device *device, const D3D12
     else
     {
         struct vkd3d_allocate_heap_memory_info allocate_info;
+    
+    #ifdef _WIN32
+        VkExportMemoryAllocateInfo export_info = {0};
+    #endif
 
         memset(&allocate_info, 0, sizeof(allocate_info));
         allocate_info.heap_desc.Properties = *heap_properties;
         allocate_info.heap_desc.Alignment = object->desc.Alignment;
         allocate_info.heap_desc.SizeInBytes = align(desc->Width, allocate_info.heap_desc.Alignment);
         allocate_info.heap_desc.Flags = heap_flags | D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS;
+
+    #ifdef _WIN32
+        if (heap_flags & D3D12_HEAP_FLAG_SHARED)
+        {
+            export_info.sType = VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO;
+            export_info.pNext = NULL;
+            export_info.handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT;
+            allocate_info.pNext = &export_info;
+        }
+    #else
+        if (heap_flags & D3D12_HEAP_FLAG_SHARED)
+            FIXME("D3D12_HEAP_FLAG_SHARED can only be implemented in native Win32.\n");
+    #endif
+
         allocate_info.vk_memory_priority = object->priority.residency_count ? vkd3d_convert_to_vk_prio(object->priority.d3d12priority) : 0.f;
 
         if (!VKD3D_CONFIG_FLAG_IS_SET(DAMAGE_NOT_ZEROED_ALLOCATIONS))
