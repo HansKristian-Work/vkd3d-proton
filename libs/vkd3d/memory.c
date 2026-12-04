@@ -2100,7 +2100,7 @@ void vkd3d_free_memory(struct d3d12_device *device, struct vkd3d_memory_allocato
 static HRESULT vkd3d_suballocate_memory(struct d3d12_device *device, struct vkd3d_memory_allocator *allocator,
         const struct vkd3d_allocate_memory_info *info, struct vkd3d_memory_allocation *allocation)
 {
-    const VkMemoryPropertyFlags optional_flags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+    const VkMemoryPropertyFlags optional_flags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
     VkMemoryRequirements memory_requirements = info->memory_requirements;
     uint32_t required_mask, optional_mask;
     VkMemoryPropertyFlags type_flags;
@@ -2115,9 +2115,20 @@ static HRESULT vkd3d_suballocate_memory(struct d3d12_device *device, struct vkd3
 
     pthread_mutex_lock(&allocator->mutex);
 
-    hr = vkd3d_memory_allocator_try_suballocate_memory(allocator, device,
-            &memory_requirements, optional_mask, 0, &info->heap_properties,
-            info->heap_flags, info->explicit_global_buffer_usage, allocation);
+    /* For cached-coherent, it's possible the implementation simply does not have any of those.
+     * Fallback to plain COHERENT, which must be supported.
+     * DEVICE_LOCAL and CACHED are never used together by application memory, so we can disable both in one go safely. */
+    if (optional_mask)
+    {
+        hr = vkd3d_memory_allocator_try_suballocate_memory(allocator, device,
+                &memory_requirements, optional_mask, 0, &info->heap_properties,
+                info->heap_flags, info->explicit_global_buffer_usage, allocation);
+    }
+    else
+    {
+        assert((type_flags & optional_flags) != optional_flags);
+        hr = E_OUTOFMEMORY;
+    }
 
     if (FAILED(hr) && (required_mask & ~optional_mask))
     {
