@@ -231,6 +231,10 @@
       "name" : "PBZ.exe"
     },
     {
+      "configEnable" : [ "DISABLE_UAV_COMPRESSION" ],
+      "name" : "007FirstLight.exe"
+    },
+    {
       "shaderQuirks" : {
         "defaultQuirks" : [ "FORCE_TGSM_BARRIERS" ],
         "perEntryQuirks" : {},
