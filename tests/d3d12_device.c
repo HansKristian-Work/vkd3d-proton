@@ -2314,6 +2314,21 @@ void test_device_factory(void)
         }
     }
 
+    if (pfn_D3D12GetDebugInterface)
+    {
+        void *obj = (void *)(uintptr_t)0xdeadbeef;
+
+        hr = pfn_D3D12GetDebugInterface(&IID_ID3D12Device, &obj);
+        ok(hr == E_NOINTERFACE, "Got unexpected hr %#x.\n", (int)hr);
+        ok(!obj, "Got unexpected obj %p.\n", obj);
+
+        hr = pfn_D3D12GetDebugInterface(&IID_ID3D12Debug, NULL);
+        ok(hr == S_FALSE, "Got unexpected hr %#x.\n", (int)hr);
+
+        hr = pfn_D3D12GetDebugInterface(&IID_ID3D12DeviceRemovedExtendedDataSettings, NULL);
+        ok(hr == S_FALSE, "Got unexpected hr %#x.\n", (int)hr);
+    }
+
     ok(ID3D12DeviceFactory_Release(factory) == 0, "Unexpected refcount.\n");
     ok(ID3D12SDKConfiguration1_Release(config) == 0, "Unexpected refcount.\n");
 }
