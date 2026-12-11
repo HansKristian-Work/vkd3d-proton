@@ -780,6 +780,26 @@ HRESULT STDMETHODCALLTYPE d3d12core_SerializeVersionedRootSignature(d3d12core_in
     return vkd3d_serialize_versioned_root_signature(desc, blob, error_blob);
 }
 
+static bool is_known_d3d12_debug_iid(REFIID iid)
+{
+    static const GUID iid_id3d12_debug  = { 0x344488b7, 0x6846, 0x474b, { 0xb9, 0x89, 0xf0, 0x27, 0x44, 0x82, 0x45, 0xe0 } };
+    static const GUID iid_id3d12_debug1 = { 0xaffaa4ca, 0x63fe, 0x4d8e, { 0xb8, 0xad, 0x15, 0x90, 0x00, 0xaf, 0x43, 0x04 } };
+    static const GUID iid_id3d12_debug2 = { 0x93a665c4, 0xa3b2, 0x4e5d, { 0xb6, 0x92, 0xa2, 0x6a, 0xe1, 0x4e, 0x33, 0x74 } };
+    static const GUID iid_id3d12_debug3 = { 0x5cf4e58f, 0xf671, 0x4ff1, { 0xa5, 0x42, 0x36, 0x86, 0xe3, 0xd1, 0x53, 0xd1 } };
+    static const GUID iid_id3d12_debug4 = { 0x014b816e, 0x9ec5, 0x4a2f, { 0xa8, 0x45, 0xff, 0xbe, 0x44, 0x1c, 0xe1, 0x3a } };
+    static const GUID iid_id3d12_debug5 = { 0x548d6b12, 0x09fa, 0x40e0, { 0x90, 0x69, 0x5d, 0xcd, 0x58, 0x9a, 0x52, 0xc9 } };
+    static const GUID iid_id3d12_debug6 = { 0x82a816d6, 0x5d01, 0x4157, { 0x97, 0xd0, 0x49, 0x75, 0x46, 0x3f, 0xd1, 0xed } };
+
+    return IsEqualGUID(iid, &IID_IUnknown)
+            || IsEqualGUID(iid, &iid_id3d12_debug)
+            || IsEqualGUID(iid, &iid_id3d12_debug1)
+            || IsEqualGUID(iid, &iid_id3d12_debug2)
+            || IsEqualGUID(iid, &iid_id3d12_debug3)
+            || IsEqualGUID(iid, &iid_id3d12_debug4)
+            || IsEqualGUID(iid, &iid_id3d12_debug5)
+            || IsEqualGUID(iid, &iid_id3d12_debug6);
+}
+
 HRESULT STDMETHODCALLTYPE d3d12core_GetDebugInterface(d3d12core_interface *core,
         REFIID iid, void** debug)
 {
@@ -788,17 +808,30 @@ HRESULT STDMETHODCALLTYPE d3d12core_GetDebugInterface(d3d12core_interface *core,
 
     TRACE("iid %s, debug %p.\n", debugstr_guid(iid), debug);
 
-    /* FIXME: Unsure what to do about S_FALSE returns here since there is no clsid. */
-
     if (debug)
         *debug = NULL;
 
+    if (!iid)
+        return E_INVALIDARG;
+
     if (IsEqualGUID(iid, &IID_ID3D12DeviceRemovedExtendedDataSettings))
     {
+        if (!debug)
+            return S_FALSE;
         hr = d3d12_dred_settings_create(&dred_settings);
-        *debug = dred_settings;
+        if (SUCCEEDED(hr))
+            *debug = dred_settings;
         return hr;
     }
+
+    if (!is_known_d3d12_debug_iid(iid))
+    {
+        WARN("Unknown debug interface %s, returning E_NOINTERFACE.\n", debugstr_guid(iid));
+        return E_NOINTERFACE;
+    }
+
+    if (!debug)
+        return S_FALSE;
 
     WARN("Returning DXGI_ERROR_SDK_COMPONENT_MISSING.\n");
     return DXGI_ERROR_SDK_COMPONENT_MISSING;
