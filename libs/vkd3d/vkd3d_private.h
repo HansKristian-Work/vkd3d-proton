@@ -3507,6 +3507,10 @@ struct d3d12_command_list
      * possible calls to vkCmdBindPipeline and avoids invalidating dynamic state. */
     VkPipeline command_buffer_pipeline;
 
+    /* Compute binding survives ordinary graphics binds on the same Vulkan command buffer. */
+    VkPipeline command_buffer_compute_pipeline;
+    VkCommandBuffer compute_pipeline_command_buffer;
+
     struct vkd3d_rendering_info rendering_info;
     struct vkd3d_dynamic_state dynamic_state;
     struct vkd3d_pipeline_bindings graphics_bindings;
