@@ -1394,6 +1394,19 @@ void test_root_signature_byte_code(void)
     }
     vkd3d_test_set_context(NULL);
 
+    blob = (ID3DBlob *)(uintptr_t)0xdeadbeef;
+    hr = D3D12SerializeRootSignature(NULL, D3D_ROOT_SIGNATURE_VERSION_1_0, &blob, NULL);
+    ok(hr == E_INVALIDARG, "Got unexpected hr %#x.\n", (int)hr);
+    ok(blob == (ID3DBlob *)(uintptr_t)0xdeadbeef, "Got unexpected blob %p.\n", blob);
+
+    if (pfn_D3D12SerializeVersionedRootSignature)
+    {
+        blob = (ID3DBlob *)(uintptr_t)0xdeadbeef;
+        hr = pfn_D3D12SerializeVersionedRootSignature(NULL, &blob, NULL);
+        ok(hr == E_INVALIDARG, "Got unexpected hr %#x.\n", (int)hr);
+        ok(blob == (ID3DBlob *)(uintptr_t)0xdeadbeef, "Got unexpected blob %p.\n", blob);
+    }
+
     if (!pfn_D3D12CreateVersionedRootSignatureDeserializer)
     {
         skip("D3D12CreateVersionedRootSignatureDeserializer is not available.\n");

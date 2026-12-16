@@ -461,6 +461,12 @@ HRESULT vkd3d_serialize_root_signature(const D3D12_ROOT_SIGNATURE_DESC *desc,
 
     TRACE("desc %p, version %#x, blob %p, error_blob %p.\n", desc, version, blob, error_blob);
 
+    if (!desc)
+    {
+        WARN("Invalid root signature desc parameter.\n");
+        return E_INVALIDARG;
+    }
+
     if (version != D3D_ROOT_SIGNATURE_VERSION_1_0)
     {
         WARN("Unexpected Root signature version %#x.\n", version);
@@ -508,6 +514,12 @@ HRESULT vkd3d_serialize_versioned_root_signature(const D3D12_VERSIONED_ROOT_SIGN
     int ret;
 
     TRACE("desc %p, blob %p, error_blob %p.\n", desc, blob, error_blob);
+
+    if (!desc)
+    {
+        WARN("Invalid versioned root signature desc parameter.\n");
+        return E_INVALIDARG;
+    }
 
     if (!blob)
     {
