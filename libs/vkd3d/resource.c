@@ -6630,7 +6630,7 @@ static void vkd3d_create_buffer_srv(vkd3d_cpu_descriptor_va_t desc_va,
             /* We implement this as a raw VA in the aux buffer. */
             VkDeviceAddress *raw_addresses = d.heap->raw_va_aux_buffer.host_ptr;
             uint32_t descriptor_index = d.offset;
-            raw_addresses[descriptor_index] = desc->RaytracingAccelerationStructure.Location;
+            raw_addresses[descriptor_index] = va;
             d.view->info.buffer.flags = VKD3D_DESCRIPTOR_FLAG_RAW_VA_AUX_BUFFER |
                     VKD3D_DESCRIPTOR_FLAG_NON_NULL;
             d.types->set_info_mask = 0;
