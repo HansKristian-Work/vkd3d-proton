@@ -3485,6 +3485,8 @@ void d3d12_command_list_invalidate_current_pipeline(struct d3d12_command_list *l
         list->dynamic_state.active_flags = 0;
         /* For meta shaders, just pretend we never bound anything since we don't do tracking for these pipeline binds. */
         list->command_buffer_pipeline = VK_NULL_HANDLE;
+        list->command_buffer_compute_pipeline = VK_NULL_HANDLE;
+        list->compute_pipeline_command_buffer = VK_NULL_HANDLE;
     }
 }
 
@@ -7146,6 +7148,8 @@ static void d3d12_command_list_reset_api_state(struct d3d12_command_list *list,
 
     list->current_pipeline = VK_NULL_HANDLE;
     list->command_buffer_pipeline = VK_NULL_HANDLE;
+    list->command_buffer_compute_pipeline = VK_NULL_HANDLE;
+    list->compute_pipeline_command_buffer = VK_NULL_HANDLE;
 
     memset(&list->dynamic_state, 0, sizeof(list->dynamic_state));
     for (i = 0; i < ARRAY_SIZE(list->dynamic_state.viewports); i++)
@@ -7462,9 +7466,15 @@ static bool d3d12_command_list_update_compute_pipeline(struct d3d12_command_list
 
     if (list->command_buffer_pipeline != list->state->compute.vk_pipeline)
     {
-        VK_CALL(vkCmdBindPipeline(list->cmd.vk_command_buffer,
-                vk_bind_point_from_pipeline_type(list->state->pipeline_type),
-                list->state->compute.vk_pipeline));
+        if (list->compute_pipeline_command_buffer != list->cmd.vk_command_buffer ||
+                list->command_buffer_compute_pipeline != list->state->compute.vk_pipeline)
+        {
+            VK_CALL(vkCmdBindPipeline(list->cmd.vk_command_buffer,
+                    vk_bind_point_from_pipeline_type(list->state->pipeline_type),
+                    list->state->compute.vk_pipeline));
+            list->command_buffer_compute_pipeline = list->state->compute.vk_pipeline;
+            list->compute_pipeline_command_buffer = list->cmd.vk_command_buffer;
+        }
         list->command_buffer_pipeline = list->state->compute.vk_pipeline;
     }
     list->current_pipeline = list->state->compute.vk_pipeline;
