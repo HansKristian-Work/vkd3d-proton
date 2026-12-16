@@ -1090,10 +1090,12 @@ static HRESULT vkd3d_try_allocate_device_memory(struct d3d12_device *device,
         /* In case we get address binding callbacks, ensure driver knows it's not a sparse bind that happens async. */
         vkd3d_address_binding_tracker_mark_user_thread();
 
+        /* If we succeed, the budget lock is being held until we have committed the allocation. */
         vr = VK_CALL(vkAllocateMemory(device->vk_device, &allocate_info, NULL, &allocation->vk_memory));
         if (vr == VK_SUCCESS)
             break;
 
+        /* On failure, release it. Remember to retake it below. */
         if (rebar_budget && respect_budget)
             pthread_mutex_unlock(&memory_info->budget_lock);
 
@@ -1119,7 +1121,8 @@ static HRESULT vkd3d_try_allocate_device_memory(struct d3d12_device *device,
     {
         type_current = &memory_info->type_current[allocate_info.memoryTypeIndex];
 
-        if (!rebar_budget || !respect_budget)
+        /* If we failed to allocate, we released the budget lock already, need to force a reacquire. */
+        if (vr != VK_SUCCESS || !rebar_budget || !respect_budget)
             pthread_mutex_lock(&memory_info->budget_lock);
 
         if (vr == VK_SUCCESS)
