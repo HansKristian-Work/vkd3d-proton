@@ -6334,7 +6334,7 @@ static void vk_access_and_stage_flags_from_d3d12_resource_state(const struct d3d
                         d3d12_device_supports_ray_tracing_tier_1_0(device))
                 {
                     *stages |= VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR |
-                            VK_PIPELINE_STAGE_2_RAY_TRACING_SHADER_BIT_KHR;
+                            queue_shader_stages;
                     *access |= VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR |
                             VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR;
                 }
