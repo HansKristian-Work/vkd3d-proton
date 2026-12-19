@@ -764,6 +764,12 @@ void d3d12_device_init_workarounds(struct d3d12_device *device)
     switch (device->device_info.vulkan_1_2_properties.driverID)
     {
         case VK_DRIVER_ID_IMAGINATION_PROPRIETARY:
+            device->workarounds.tiler_renderpass_barriers = true;
+            /* PowerVR proprietary Vulkan (observed on 25.3@6908880, CXTP-48-1536) executes
+             * storeOp=DONT_CARE on SUSPENDING and loadOp=CLEAR on RESUMING across command
+             * buffers in the same vkQueueSubmit2, losing prior pass contents and running ~9.5%
+             * slower than split passes with barriers. */
+            break;
         case VK_DRIVER_ID_QUALCOMM_PROPRIETARY:
         case VK_DRIVER_ID_ARM_PROPRIETARY:
         case VK_DRIVER_ID_BROADCOM_PROPRIETARY:
