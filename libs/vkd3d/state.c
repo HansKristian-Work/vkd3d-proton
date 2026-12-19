@@ -4771,12 +4771,14 @@ uint32_t d3d12_graphics_pipeline_state_get_dynamic_state_flags(struct d3d12_pipe
             dynamic_state_flags |= VKD3D_DYNAMIC_STATE_BLEND_CONSTANTS;
     }
 
-    /* We always need to enable fragment shading rate dynamic state when rasterizing.
+    /* We need to enable fragment shading rate dynamic state when rasterizing.
      * D3D12 has no information about this ahead of time for a pipeline
      * unlike Vulkan.
      * Target Independent Rasterization (ForcedSampleCount) is not supported when this is used
-     * so we don't need to worry about side effects when there are no render targets. */
-    if (d3d12_device_supports_variable_shading_rate_tier_1(state->device) && graphics->rt_count)
+     * so we don't need to worry about side effects when there are no attachments.
+     * A depth-only pass can still have a pixel shader that discards based on SV_Position. */
+    if (d3d12_device_supports_variable_shading_rate_tier_1(state->device) &&
+            (graphics->rt_count || (graphics->dsv_format && (graphics->stage_flags & VK_SHADER_STAGE_FRAGMENT_BIT))))
     {
         /* If sample rate shading, ROVs are used, or depth stencil export is used force default VRS state.
          * Do this by not enabling the dynamic state.
