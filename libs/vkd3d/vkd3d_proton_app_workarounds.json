@@ -17,6 +17,12 @@
     },
     {
       "configEnable" : [ "USE_HOST_IMPORT_FALLBACK", "DISABLE_UAV_COMPRESSION" ],
+      "shaderQuirks" : {
+        "perEntryQuirks" : {},
+        "perHashQuirks" : {
+          "d57178f85b29f9bf" : [ "FORCE_COMPUTE_BARRIER" ]
+        }
+      },
       "name" : "APlagueTaleRequiem_x64.exe"
     },
     {
