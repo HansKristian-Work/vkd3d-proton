@@ -195,6 +195,16 @@
       "name" : "PRAGMATA"
     },
     {
+      "applicationFeatures" : [ "ASSUMES_STRICT_BYTE_ADDRESS_WRAP" ],
+      "comparator" : "STARTS_WITH",
+      "name" : "ACShadows"
+    },
+    {
+      "applicationFeatures" : [ "ASSUMES_STRICT_BYTE_ADDRESS_WRAP" ],
+      "comparator" : "STARTS_WITH",
+      "name" : "ACBlackFlag"
+    },
+    {
       "configEnable" : [ "NO_STAGGERED_SUBMIT" ],
       "name" : "GoWEDay-Steam.exe"
     },
