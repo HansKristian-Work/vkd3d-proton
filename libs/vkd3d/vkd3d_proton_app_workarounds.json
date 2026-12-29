@@ -192,6 +192,16 @@
     {
       "applicationFeatures" : [ "ASSUMES_STRICT_BYTE_ADDRESS_WRAP" ],
       "comparator" : "STARTS_WITH",
+      "name" : "re9"
+    },
+    {
+      "applicationFeatures" : [ "ASSUMES_STRICT_BYTE_ADDRESS_WRAP" ],
+      "comparator" : "STARTS_WITH",
+      "name" : "OnimushaWotS"
+    },
+    {
+      "applicationFeatures" : [ "ASSUMES_STRICT_BYTE_ADDRESS_WRAP" ],
+      "comparator" : "STARTS_WITH",
       "name" : "PRAGMATA"
     },
     {
