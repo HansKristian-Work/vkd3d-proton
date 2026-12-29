@@ -7906,3 +7906,58 @@ void test_descriptor_heap_rebind_invalidation(void)
     ID3D12DescriptorHeap_Release(sampler2);
     destroy_test_context(&context);
 }
+
+void test_copy_after_descriptor_heap_release(void)
+{
+    D3D12_TEXTURE_COPY_LOCATION src_location, dst_location;
+    ID3D12GraphicsCommandList *command_list;
+    ID3D12Resource *src, *dst;
+    struct test_context_desc desc;
+    struct test_context context;
+    ID3D12DescriptorHeap *heap;
+    unsigned int i;
+    HRESULT hr;
+
+    memset(&desc, 0, sizeof(desc));
+    desc.no_render_target = true;
+    desc.no_root_signature = true;
+    if (!init_test_context(&context, &desc))
+        return;
+    command_list = context.list;
+
+    src = create_default_texture(context.device, 256, 256, DXGI_FORMAT_R8G8B8A8_UNORM, 0, D3D12_RESOURCE_STATE_COPY_SOURCE);
+    dst = create_default_texture(context.device, 256, 256, DXGI_FORMAT_R8G8B8A8_UNORM, 0, D3D12_RESOURCE_STATE_COPY_DEST);
+
+    memset(&src_location, 0, sizeof(src_location));
+    src_location.pResource = src;
+    src_location.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+    dst_location = src_location;
+    dst_location.pResource = dst;
+
+    for (i = 0; i < 4; i++)
+    {
+        heap = create_gpu_descriptor_heap(context.device, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 16);
+        ID3D12GraphicsCommandList_SetDescriptorHeaps(command_list, 1, &heap);
+        hr = ID3D12GraphicsCommandList_Close(command_list);
+        ok(SUCCEEDED(hr), "Failed to close command list, hr %#x.\n", (int)hr);
+        exec_command_list(context.queue, command_list);
+        wait_queue_idle(context.device, context.queue);
+        reset_command_list(command_list, context.allocator);
+        ID3D12DescriptorHeap_Release(heap);
+
+        /* The heap is idle and released, so this copy must not depend on it in any way. */
+        ID3D12GraphicsCommandList_CopyTextureRegion(command_list, &dst_location, 0, 0, 0, &src_location, NULL);
+        hr = ID3D12GraphicsCommandList_Close(command_list);
+        ok(SUCCEEDED(hr), "Failed to close command list, hr %#x.\n", (int)hr);
+        exec_command_list(context.queue, command_list);
+        wait_queue_idle(context.device, context.queue);
+        reset_command_list(command_list, context.allocator);
+
+        hr = ID3D12Device_GetDeviceRemovedReason(context.device);
+        ok(hr == S_OK, "Iteration %u: device was removed, hr %#x.\n", i, (int)hr);
+    }
+
+    ID3D12Resource_Release(src);
+    ID3D12Resource_Release(dst);
+    destroy_test_context(&context);
+}
