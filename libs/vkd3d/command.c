@@ -466,6 +466,7 @@ struct vkd3d_waiting_fence_submission_info
 {
     struct d3d12_command_allocator **command_allocators;
     size_t num_command_allocators;
+    struct d3d12_descriptor_heap *replaced_resource_heap;
 };
 
 static void vkd3d_waiting_fence_release_submission(struct vkd3d_fence_worker *worker,
@@ -476,6 +477,9 @@ static void vkd3d_waiting_fence_release_submission(struct vkd3d_fence_worker *wo
 
     for (i = 0; i < info->num_command_allocators; i++)
         d3d12_command_allocator_dec_ref(info->command_allocators[i]);
+
+    if (info->replaced_resource_heap)
+        d3d12_descriptor_heap_dec_ref(info->replaced_resource_heap);
 
     vkd3d_free(info->command_allocators);
 }
@@ -7225,6 +7229,7 @@ static void d3d12_command_list_reset_internal_state(struct d3d12_command_list *l
     list->wbi_batch.batch_len = 0;
     list->query_resolve_count = 0;
     list->submit_allocator = NULL;
+    list->last_resource_heap = NULL;
     list->dgc_batch.draws_count = 0;
 
 #ifdef VKD3D_ENABLE_PROFILING
@@ -14439,6 +14444,7 @@ static void d3d12_command_list_set_descriptor_heaps(struct d3d12_command_list *l
             list->descriptor_heap.buffers.resource.size = heap->descriptor_buffer.size;
             list->descriptor_heap.buffers.resource.reserved_offset = heap->descriptor_buffer.reserved_offset;
             list->descriptor_heap.buffers.resource.heap = heap;
+            list->last_resource_heap = heap;
 
             /* We might need to push new redzone inline data for example. */
             d3d12_command_list_invalidate_root_parameters(list, &list->graphics_bindings, false, NULL);
@@ -24267,6 +24273,9 @@ VKD3D_METHODENTRY(void) d3d12_command_queue_ExecuteCommandLists(ID3D12CommandQue
 
         allocators[i] = cmd_list->submit_allocator;
 
+        if (command_queue->device->workarounds.nv_stale_resource_heap && cmd_list->last_resource_heap)
+            sub.execute.last_resource_heap = cmd_list->last_resource_heap;
+
         /* If we cannot hoist, we need to break suspend-resume :'( */
         if (hazard_query_resets && cmd_list->cmd.vk_query_reset_commands)
         {
@@ -25665,6 +25674,21 @@ unlock:
     return ret;
 }
 
+/* Call with the queue acquired, right after submitting work that leaves heap bound (NULL if it binds none).
+ * Returns the heap which may be released once that submission completes, if any. */
+static struct d3d12_descriptor_heap *vkd3d_queue_update_last_resource_heap(struct vkd3d_queue *queue,
+        struct d3d12_descriptor_heap *heap)
+{
+    struct d3d12_descriptor_heap *replaced = queue->last_resource_heap;
+
+    if (!heap || heap == replaced)
+        return NULL;
+
+    d3d12_descriptor_heap_inc_ref(heap);
+    queue->last_resource_heap = heap;
+    return replaced;
+}
+
 static void d3d12_command_queue_execute(struct d3d12_command_queue *command_queue,
         const struct d3d12_command_queue_submission_execute *exec,
         VkCommandBufferSubmitInfo *transition_cmd,
@@ -25678,6 +25702,7 @@ static void d3d12_command_queue_execute(struct d3d12_command_queue *command_queu
     struct dxgi_vk_swap_chain *low_latency_swapchain;
     VkSemaphoreSubmitInfo signal_semaphore_infos[2];
     VkSemaphoreSubmitInfo *binary_semaphore_info;
+    struct d3d12_descriptor_heap *replaced_resource_heap = NULL;
     bool stagger_submissions, is_first, is_last;
     VkSemaphoreSubmitInfo wait_semaphore_info;
     uint32_t cmd_index, cmd_count, total_cost;
@@ -25927,6 +25952,9 @@ static void d3d12_command_queue_execute(struct d3d12_command_queue *command_queu
         if (vr != VK_SUCCESS)
             break;
 
+        if (is_last)
+            replaced_resource_heap = vkd3d_queue_update_last_resource_heap(vkd3d_queue, exec->last_resource_heap);
+
         /* If serializing binary semaphore is not used, the serializing command buffer is always executed on the expected
          * queue at the end. If it is used, the last fallback queue submission signals the binary semaphore,
          * so it will serialize with next queue submission that is on the proper queue. */
@@ -25984,6 +26012,7 @@ static void d3d12_command_queue_execute(struct d3d12_command_queue *command_queu
                 &vkd3d_waiting_fence_release_submission, sizeof(*submission_info));
         submission_info->command_allocators = exec->command_allocators;
         submission_info->num_command_allocators = exec->num_command_allocators;
+        submission_info->replaced_resource_heap = replaced_resource_heap;
 
         if (FAILED(hr = vkd3d_enqueue_timeline_semaphore(&command_queue->fence_worker, &fence_info, &exec->timeline_cookie)))
         {
