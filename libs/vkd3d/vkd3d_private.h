@@ -3514,6 +3514,8 @@ struct d3d12_command_list
     enum vkd3d_pipeline_type active_pipeline_type;
 
     union vkd3d_descriptor_heap_state descriptor_heap;
+    /* Unlike descriptor_heap, this survives ClearState(). */
+    struct d3d12_descriptor_heap *last_resource_heap;
 
     struct d3d12_pipeline_state *state;
     struct d3d12_rt_state_object *rt_state;
@@ -3740,6 +3742,9 @@ struct vkd3d_queue
     VkSemaphore submission_timeline;
     uint64_t submission_timeline_count;
 
+    /* Only used with workarounds.nv_stale_resource_heap. */
+    struct d3d12_descriptor_heap *last_resource_heap;
+
     uint32_t vk_family_index;
     uint32_t vk_queue_index;
     VkQueueFlags vk_queue_flags;
@@ -3819,6 +3824,7 @@ struct d3d12_command_queue_submission_execute
     VkCommandBufferSubmitInfo *cmd;
     uint32_t *cmd_cost;
     struct d3d12_command_allocator **command_allocators;
+    struct d3d12_descriptor_heap *last_resource_heap;
     UINT cmd_count;
     UINT num_command_allocators;
     uint64_t low_latency_frame_id;
@@ -5981,6 +5987,7 @@ struct d3d12_device
         struct vkd3d_shader_quirk_info quirks;
         bool amdgpu_broken_clearvram;
         bool amdgpu_broken_null_tile_mapping;
+        bool nv_stale_resource_heap;
         bool tiler_renderpass_barriers;
         bool tiler_suspend_resume;
         bool tiler_suspend_resume_relax_load_store_op;

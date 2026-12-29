@@ -884,4 +884,10 @@ void d3d12_device_init_workarounds(struct d3d12_device *device)
             device->workarounds.quirks.global_quirks |= VKD3D_SHADER_QUIRK_LEGACY_MEMORY_MODEL_COHERENT_IMAGES;
         }
     }
+
+    /* In command buffers which do not bind a resource heap, image copies, blits and resolves write to the reserved range
+     * of the last heap that was bound on the queue, even if it has been freed since.
+     * Observed on 620.85.02. */
+    if (device->device_info.vulkan_1_2_properties.driverID == VK_DRIVER_ID_NVIDIA_PROPRIETARY)
+        device->workarounds.nv_stale_resource_heap = true;
 }

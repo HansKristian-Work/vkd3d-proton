@@ -224,6 +224,7 @@ decl_test(test_tessellation_primitive_id);
 decl_test(test_render_a8_dxbc);
 decl_test(test_render_a8_dxil);
 decl_test(test_cpu_descriptors_lifetime);
+decl_test(test_copy_after_descriptor_heap_release);
 decl_test(test_clip_distance_dxbc);
 decl_test(test_clip_distance_dxil);
 decl_test(test_combined_clip_and_cull_distances_dxbc);

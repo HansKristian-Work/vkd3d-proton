@@ -2934,6 +2934,33 @@ static void d3d12_device_destroy_vkd3d_queues(struct d3d12_device *device)
     }
 }
 
+static void d3d12_device_release_last_resource_heap(struct d3d12_device *device, struct vkd3d_queue *queue)
+{
+    if (!queue || !queue->last_resource_heap)
+        return;
+
+    vkd3d_queue_drain(queue, device);
+    d3d12_descriptor_heap_dec_ref(queue->last_resource_heap);
+    queue->last_resource_heap = NULL;
+}
+
+static void d3d12_device_release_last_resource_heaps(struct d3d12_device *device)
+{
+    struct vkd3d_queue_family_info *queue_family;
+    unsigned int i, j;
+
+    for (i = 0; i < VKD3D_QUEUE_FAMILY_COUNT; i++)
+    {
+        if (!(queue_family = device->queue_families[i]))
+            continue;
+
+        for (j = 0; j < queue_family->queue_count; j++)
+            d3d12_device_release_last_resource_heap(device, queue_family->queues[j]);
+
+        d3d12_device_release_last_resource_heap(device, queue_family->out_of_band_queue);
+    }
+}
+
 static HRESULT d3d12_device_create_vkd3d_queues(struct d3d12_device *device,
         const struct vkd3d_device_queue_info *queue_info)
 {
@@ -3994,6 +4021,9 @@ static void d3d12_device_destroy(struct d3d12_device *device)
 
     if (device->internal_sparse_queue)
         d3d12_device_unmap_vkd3d_queue(device->internal_sparse_queue, NULL);
+
+    /* Destroying a heap needs most of the device, so do it before anything else is torn down. */
+    d3d12_device_release_last_resource_heaps(device);
 
     for (i = 0; i < VKD3D_SCRATCH_POOL_KIND_COUNT; i++)
         for (j = 0; j < device->scratch_pools[i].scratch_buffer_count; j++)
