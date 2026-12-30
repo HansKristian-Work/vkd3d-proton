@@ -391,6 +391,9 @@ void vkd3d_add_wait_to_all_queues(struct d3d12_device *device, VkSemaphore vk_se
 
         for (i = 0; i < queue_family->queue_count; i++)
             vkd3d_queue_add_wait(queue_family->queues[i], vk_semaphore, value);
+
+        if (queue_family->out_of_band_queue)
+            vkd3d_queue_add_wait(queue_family->out_of_band_queue, vk_semaphore, value);
     }
 }
 

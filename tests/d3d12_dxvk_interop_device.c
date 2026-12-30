@@ -196,3 +196,105 @@ void test_vkd3d_out_of_band_interop(void)
 
     destroy_test_context(&context);
 }
+
+void test_vkd3d_out_of_band_zeroed_memory(void)
+{
+    /* New memory is cleared on an internal queue. Verify that out of band queues wait for it. */
+    ID3D12Resource *upload_buffer, *src_buffer, *dst_buffer, *buffer;
+    ID3D12GraphicsCommandList *command_list;
+    ID3D12CommandQueue *async_queues[4];
+    ID3D12CommandAllocator *allocator;
+    ID3D12Fence *fence, *async_fence;
+    ID3D12CommandQueueExt *queue_ext;
+    struct test_context_desc desc;
+    struct resource_readback rb;
+    struct test_context context;
+    ID3D12CommandQueue *queue;
+    unsigned int value;
+    unsigned int i;
+    HRESULT hr;
+
+    static const unsigned int upload_data = 0xdeadbeef;
+    static const UINT64 copy_size = 64 * 1024 * 1024;
+
+    memset(&desc, 0, sizeof(desc));
+    desc.no_render_target = true;
+    if (!init_test_context(&context, &desc))
+        return;
+
+    upload_buffer = create_upload_buffer(context.device, sizeof(upload_data), &upload_data);
+    src_buffer = create_default_buffer(context.device, copy_size, D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_COMMON);
+    dst_buffer = create_default_buffer(context.device, copy_size, D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_COMMON);
+
+    hr = ID3D12Device_CreateFence(context.device, 0, D3D12_FENCE_FLAG_NONE, &IID_ID3D12Fence, (void **)&fence);
+    ok(hr == S_OK, "Failed to create fence, hr %#x.\n", (int)hr);
+    hr = ID3D12Device_CreateFence(context.device, 0, D3D12_FENCE_FLAG_NONE, &IID_ID3D12Fence, (void **)&async_fence);
+    ok(hr == S_OK, "Failed to create fence, hr %#x.\n", (int)hr);
+
+    hr = ID3D12Device_CreateCommandAllocator(context.device, D3D12_COMMAND_LIST_TYPE_COMPUTE,
+            &IID_ID3D12CommandAllocator, (void **)&allocator);
+    ok(hr == S_OK, "Failed to create command allocator, hr %#x.\n", (int)hr);
+    hr = ID3D12Device_CreateCommandList(context.device, 0, D3D12_COMMAND_LIST_TYPE_COMPUTE,
+            allocator, NULL, &IID_ID3D12GraphicsCommandList, (void **)&command_list);
+    ok(hr == S_OK, "Failed to create command list, hr %#x.\n", (int)hr);
+
+    for (i = 0; i < ARRAY_SIZE(async_queues); i++)
+    {
+        async_queues[i] = create_command_queue(context.device,
+                D3D12_COMMAND_LIST_TYPE_COMPUTE, D3D12_COMMAND_QUEUE_PRIORITY_NORMAL);
+    }
+
+    queue = create_command_queue(context.device,
+            D3D12_COMMAND_LIST_TYPE_COMPUTE, D3D12_COMMAND_QUEUE_PRIORITY_NORMAL);
+
+    if (SUCCEEDED(ID3D12CommandQueue_QueryInterface(queue, &IID_ID3D12CommandQueueExt, (void **)&queue_ext)))
+    {
+        ID3D12CommandQueueExt_NotifyOutOfBandCommandQueue(queue_ext, D3D12_OUT_OF_BAND_CQ_TYPE_RENDER);
+        ID3D12CommandQueueExt_Release(queue_ext);
+    }
+
+    /* Delay the clear by having all async queues wait for graphics work, since they can share the internal queue. */
+    for (i = 0; i < 100; i++)
+        ID3D12GraphicsCommandList_CopyBufferRegion(context.list, dst_buffer, 0, src_buffer, 0, copy_size);
+    hr = ID3D12GraphicsCommandList_Close(context.list);
+    ok(hr == S_OK, "Failed to close command list, hr %#x.\n", (int)hr);
+    exec_command_list(context.queue, context.list);
+    queue_signal(context.queue, fence, 1);
+
+    for (i = 0; i < ARRAY_SIZE(async_queues); i++)
+    {
+        /* The wait is only submitted along with the signal. */
+        queue_wait(async_queues[i], fence, 1);
+        queue_signal(async_queues[i], async_fence, i + 1);
+    }
+
+    /* Submission is threaded, make sure that the waits come first. */
+    vkd3d_sleep(2);
+
+    buffer = create_default_buffer(context.device, 64 * 1024, D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_COMMON);
+    ID3D12GraphicsCommandList_CopyBufferRegion(command_list, buffer, 0, upload_buffer, 0, sizeof(upload_data));
+    hr = ID3D12GraphicsCommandList_Close(command_list);
+    ok(hr == S_OK, "Failed to close command list, hr %#x.\n", (int)hr);
+    exec_command_list(queue, command_list);
+    wait_queue_idle(context.device, queue);
+    wait_queue_idle(context.device, context.queue);
+    reset_command_list(context.list, context.allocator);
+
+    get_buffer_readback_with_command_list(buffer, DXGI_FORMAT_R32_UINT, &rb, context.queue, context.list);
+    value = get_readback_uint(&rb, 0, 0, 0);
+    ok(value == upload_data, "Got unexpected value %#x, expected %#x.\n", value, upload_data);
+    release_resource_readback(&rb);
+
+    ID3D12Resource_Release(buffer);
+    ID3D12CommandQueue_Release(queue);
+    for (i = 0; i < ARRAY_SIZE(async_queues); i++)
+        ID3D12CommandQueue_Release(async_queues[i]);
+    ID3D12GraphicsCommandList_Release(command_list);
+    ID3D12CommandAllocator_Release(allocator);
+    ID3D12Fence_Release(async_fence);
+    ID3D12Fence_Release(fence);
+    ID3D12Resource_Release(dst_buffer);
+    ID3D12Resource_Release(src_buffer);
+    ID3D12Resource_Release(upload_buffer);
+    destroy_test_context(&context);
+}
