@@ -235,6 +235,10 @@
       "name" : "007FirstLight.exe"
     },
     {
+      "configEnable" : [ "SMALL_VRAM_REBAR" ],
+      "name" : "SHProto-Win64-Shipping.exe"
+    },
+    {
       "shaderQuirks" : {
         "defaultQuirks" : [ "FORCE_TGSM_BARRIERS" ],
         "perEntryQuirks" : {},
