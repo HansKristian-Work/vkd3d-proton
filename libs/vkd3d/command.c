@@ -2607,6 +2607,9 @@ static bool d3d12_command_allocator_add_buffer_view(struct d3d12_command_allocat
 static void d3d12_command_allocator_retain_pipeline_state(struct d3d12_command_allocator *allocator,
         struct d3d12_pipeline_state *state)
 {
+    if (!allocator)
+        return;
+
     if (!vkd3d_array_reserve((void **)&allocator->pipelines, &allocator->pipelines_size,
             allocator->pipelines_count + 1, sizeof(*allocator->pipelines)))
         return;
@@ -2619,6 +2622,9 @@ static void d3d12_command_allocator_retain_descriptor_heap(struct d3d12_command_
         struct d3d12_descriptor_heap *heap)
 {
     size_t i;
+
+    if (!allocator)
+        return;
 
     for (i = 0; i < allocator->descriptor_heaps_count; i++)
         if (heap == allocator->descriptor_heaps[i])
@@ -2638,6 +2644,7 @@ static void d3d12_command_list_allocator_destroyed(struct d3d12_command_list *li
 
     list->allocator = NULL;
     list->submit_allocator = NULL;
+    list->is_recording = false;
     memset(&list->cmd, 0, sizeof(list->cmd));
 }
 
@@ -14596,6 +14603,12 @@ static void STDMETHODCALLTYPE d3d12_command_list_SetDescriptorHeaps(d3d12_comman
 
     TRACE("iface %p, heap_count %u, heaps %p.\n", iface, heap_count, heaps);
 
+    if (!list->allocator)
+    {
+        WARN("Command list %p has no active command allocator.\n", list);
+        return;
+    }
+
     /* We don't capture heap state as part of DGC batch. */
     d3d12_command_list_flush_dgc_batch(list);
 
@@ -14603,11 +14616,13 @@ static void STDMETHODCALLTYPE d3d12_command_list_SetDescriptorHeaps(d3d12_comman
     {
         struct d3d12_descriptor_heap *heap = impl_from_ID3D12DescriptorHeap(heaps[i]);
         if (heap)
+        {
             d3d12_command_allocator_retain_descriptor_heap(list->allocator, heap);
 
-        VKD3D_BREADCRUMB_AUX64(heap->descriptor_buffer.va);
-        VKD3D_BREADCRUMB_AUX64(heap->desc.NumDescriptors);
-        VKD3D_BREADCRUMB_TAG(heap->desc.Type == D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV ? "CBV_SRV_UAV heap" : "SAMPLER heap");
+            VKD3D_BREADCRUMB_AUX64(heap->descriptor_buffer.va);
+            VKD3D_BREADCRUMB_AUX64(heap->desc.NumDescriptors);
+            VKD3D_BREADCRUMB_TAG(heap->desc.Type == D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV ? "CBV_SRV_UAV heap" : "SAMPLER heap");
+        }
     }
 
     if (d3d12_device_use_descriptor_heap(list->device))
