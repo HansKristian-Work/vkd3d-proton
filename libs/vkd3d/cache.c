@@ -1596,6 +1596,12 @@ static HRESULT STDMETHODCALLTYPE d3d12_pipeline_library_StorePipeline(d3d12_pipe
 
     TRACE("iface %p, name %s, pipeline %p.\n", iface, debugstr_w(name), pipeline);
 
+    if (!name || !pipeline_state)
+    {
+        WARN("Invalid arguments: name %p, pipeline %p.\n", name, pipeline);
+        return E_INVALIDARG;
+    }
+
     if (VKD3D_CONFIG_FLAG_IS_SET(PIPELINE_LIBRARY_LOG))
         INFO("Serializing pipeline to library.\n");
 
