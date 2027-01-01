@@ -6009,6 +6009,7 @@ struct d3d12_device
     } vendor_hacks;
 
     bool independent_device;
+    bool supports_independent_devices;
 };
 
 HRESULT d3d12_device_create(struct vkd3d_instance *instance,
