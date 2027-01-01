@@ -2318,6 +2318,24 @@ void test_device_factory(void)
     ok(ID3D12SDKConfiguration1_Release(config) == 0, "Unexpected refcount.\n");
 }
 
+static void check_device_configuration_flags(unsigned int flags, bool is_proton)
+{
+    const unsigned int independent_devices = 0x40000000u;
+
+    flags &= ~D3D12_DEVICE_FLAG_DEBUG_LAYER_ENABLED;
+    if (is_proton)
+    {
+        const char *capture = getenv("ENABLE_VULKAN_RENDERDOC_CAPTURE");
+        unsigned int expected = capture && !strcmp(capture, "1") ? 0 : independent_devices;
+        ok(flags == expected, "Got device flags %#x, expected %#x.\n", flags, expected);
+    }
+    else
+    {
+        /* Native support depends on the runtime and driver. */
+        ok(!flags || flags == independent_devices, "Unexpected device flags %#x.\n", flags);
+    }
+}
+
 static void check_create_devices(ID3D12DeviceFactory *factory, ID3D12Device *singleton_reference)
 {
     UINT refcount1 = 0, refcount2 = 0;
@@ -2335,6 +2353,20 @@ static void check_create_devices(ID3D12DeviceFactory *factory, ID3D12Device *sin
     ok(SUCCEEDED(hr), "Failed to create device (hr #%x).\n", (int)hr);
     if (FAILED(hr))
         device2 = NULL;
+
+    if (device1 && is_vkd3d_proton_device(device1))
+    {
+        ID3D12DeviceConfiguration1 *configuration;
+
+        hr = ID3D12Device_QueryInterface(device1, &IID_ID3D12DeviceConfiguration1, (void **)&configuration);
+        ok(SUCCEEDED(hr), "Failed to query device configuration.\n");
+        if (SUCCEEDED(hr))
+        {
+            D3D12_DEVICE_CONFIGURATION_DESC desc = ID3D12DeviceConfiguration1_GetDesc(configuration);
+            check_device_configuration_flags(desc.Flags, true);
+            ID3D12DeviceConfiguration1_Release(configuration);
+        }
+    }
 
     if (singleton_reference)
     {
@@ -2515,6 +2547,7 @@ void test_device_configuration(void)
     for (i = 0; i < 2; i++)
     {
         IUnknown *iface;
+        bool is_proton;
 
         if (i == 0)
         {
@@ -2544,6 +2577,7 @@ void test_device_configuration(void)
         if (!iface)
             continue;
 
+        is_proton = !i && is_vkd3d_proton_device((ID3D12Device *)iface);
         hr = IUnknown_QueryInterface(iface, &IID_ID3D12DeviceConfiguration1, (void **)&device_config1);
         ok(SUCCEEDED(hr), "Failed to query ID3D12DeviceConfiguration1.\n");
         hr = IUnknown_QueryInterface(iface, &IID_ID3D12DeviceConfiguration1, (void **)&device_config2);
@@ -2557,8 +2591,11 @@ void test_device_configuration(void)
 
         ok(device_config1 == device_config2, "Unexpected device config pointers.\n");
         config_desc = ID3D12DeviceConfiguration1_GetDesc(device_config1);
-        ok(config_desc.Flags == D3D12_DEVICE_FLAG_NONE ||
-            config_desc.Flags == D3D12_DEVICE_FLAG_DEBUG_LAYER_ENABLED, "Unexpected flags.\n");
+        if (!i)
+            check_device_configuration_flags(config_desc.Flags, is_proton);
+        else
+            ok(config_desc.Flags == D3D12_DEVICE_FLAG_NONE ||
+                    config_desc.Flags == D3D12_DEVICE_FLAG_DEBUG_LAYER_ENABLED, "Unexpected factory flags.\n");
         ok(config_desc.NumEnabledExperimentalFeatures == 0, "Unexpected enabled experimental features.\n");
         ok(config_desc.SDKVersion >= SDK_VERSION, "Unexpected SDK version.\n");
         ok(config_desc.GpuBasedValidationFlags == 0, "Unexpected GPU based validation flags.\n");

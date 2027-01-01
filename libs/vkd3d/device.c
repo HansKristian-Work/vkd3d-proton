@@ -9018,8 +9018,13 @@ static HRESULT STDMETHODCALLTYPE d3d12_device_configuration_QueryInterface(ID3D1
 static D3D12_DEVICE_CONFIGURATION_DESC * STDMETHODCALLTYPE d3d12_device_configuration_GetDesc(
         ID3D12DeviceConfiguration1 *iface, D3D12_DEVICE_CONFIGURATION_DESC *desc)
 {
+    struct d3d12_device *device = impl_from_ID3D12DeviceConfiguration1(iface);
+
     TRACE("iface %p\n", iface);
     memset(desc, 0, sizeof(*desc));
+    /* Agility SDK 621 also reports this undocumented capability on the singleton. */
+    if (device->supports_independent_devices)
+        desc->Flags = (D3D12_DEVICE_FLAGS)0x40000000u;
     desc->SDKVersion = D3D12_SDK_VERSION;
     return desc;
 }
@@ -11040,16 +11045,19 @@ HRESULT d3d12_device_create(struct vkd3d_instance *instance,
 {
     bool reject_existing_device = false;
     bool forced_singletons = false;
+    bool supports_independent_devices;
     struct d3d12_device *object;
     char env[64];
     HRESULT hr;
+
+    supports_independent_devices = !vkd3d_get_env_var("ENABLE_VULKAN_RENDERDOC_CAPTURE", env, sizeof(env)) ||
+            strcmp(env, "1") != 0;
 
     if (create_info->independent)
     {
         /* RenderDoc does not support multiple VkDevices active.
          * The independent devices APIs exposes this scenario. */
-        forced_singletons = vkd3d_get_env_var("ENABLE_VULKAN_RENDERDOC_CAPTURE", env, sizeof(env)) &&
-                strcmp(env, "1") == 0;
+        forced_singletons = !supports_independent_devices;
 
         if (forced_singletons)
             INFO("Forcing singleton device due to RenderDoc being enabled.\n");
@@ -11099,6 +11107,7 @@ HRESULT d3d12_device_create(struct vkd3d_instance *instance,
     }
 
     memset(object, 0, sizeof(*object));
+    object->supports_independent_devices = supports_independent_devices;
 
     if (FAILED(hr = d3d12_device_init(object, instance, create_info)))
     {
